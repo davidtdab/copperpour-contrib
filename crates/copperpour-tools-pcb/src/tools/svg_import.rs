@@ -123,7 +123,14 @@ pub struct SvgLogo {
 /// under `nonzero`, SVG's default rule.
 pub fn extract_polygons(svg_content: &str) -> anyhow::Result<SvgLogo> {
     let opt = usvg::Options::default();
-    let resolvers = usvg::Resolvers::default();
+    // Every link is read as one to a missing file: it can name any path, a pipe included.
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_string: Box::new(|_, _, _| None),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
     let tree = usvg::Tree::from_str(svg_content, &opt, &resolvers)
         .map_err(|e| anyhow::anyhow!("Failed to parse SVG: {e}"))?;
 
@@ -629,6 +636,21 @@ mod tests {
         let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>"##;
         let logo = extract_polygons(svg).expect("should parse");
         assert!(logo.paths.is_empty());
+    }
+
+    /// An SVG without a size is measured from what it draws, a linked image included
+    /// if it was opened.
+    #[test]
+    fn extract_polygons_does_not_open_a_linked_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let linked = dir.path().join("linked.svg");
+        let image = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>"##;
+        std::fs::write(&linked, image).unwrap();
+        let svg = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg"><image href="{}"/><path d="M0 0H10V10H0Z"/></svg>"##,
+            linked.display()
+        );
+        assert_eq!(extract_polygons(&svg).expect("should parse").width, 10.0);
     }
 
     /// Every outline `svg` paints, path by path, or the first path's refusal.

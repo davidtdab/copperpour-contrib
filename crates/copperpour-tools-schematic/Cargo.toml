@@ -38,3 +38,8 @@ copperpour-tool-api = { workspace = true, features = ["test-support"] }
 copperpour-sexp = { workspace = true, features = ["test-hooks"] }
 prost.workspace = true
 prost-types.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "net_graph"
+harness = false

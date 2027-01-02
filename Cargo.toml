@@ -109,6 +109,9 @@ svgtypes = "0.16"
 resvg = "=0.51.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
+# Benchmarks. Without its defaults: no plots, no rayon.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
 # Internal crates
 copperpour-sexp = { path = "crates/copperpour-sexp" }
 copperpour-ipc = { path = "crates/copperpour-ipc" }

@@ -44,3 +44,8 @@ copperpour-tools-library = { workspace = true, features = ["test-support"] }
 copperpour-tool-api = { workspace = true, features = ["test-support"] }
 copperpour-sexp = { workspace = true, features = ["test-hooks"] }
 tracing-subscriber.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "board_checks"
+harness = false

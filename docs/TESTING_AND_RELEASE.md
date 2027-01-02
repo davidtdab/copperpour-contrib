@@ -83,6 +83,26 @@ cargo test -p copperpour-tools-pcb --features freerouting --locked one_undo_rest
 When the test prints `LIVE_UNDO_READY`, press Ctrl+Z once in PCB Editor. The
 test passes only when the exact pre-import IPC snapshot returns.
 
+## Benchmarks
+
+[Criterion](https://bheisler.github.io/criterion.rs/book/) benchmarks time the paths that
+grow with the design. They read committed fixtures and an in-process KiCad double, so
+they need neither a network nor KiCad.
+
+| Benchmark | Crate | Times |
+|---|---|---|
+| `parse` | `copperpour-sexp` | S-expression parsing of a 0.7 MB and a 3.5 MB board |
+| `net_graph` | `copperpour-tools-schematic` | a `NetGraph` for each of the five sheets, about 170 symbols in all, of the largest hierarchy among the fixtures |
+| `board_checks` | `copperpour-tools-pcb` | `score_placement` on a saved board, its parsing included; an `apply_copper` dry run of 200 tracks, which checks them against 1,000 and 10,000 held tracks and a tenth as many vias, its IPC reads included |
+
+```bash
+cargo bench --bench '*'                     # all of them
+cargo bench -p copperpour-sexp --bench parse
+```
+
+Each run is compared with the last one in `target/criterion`. CI lints the benchmarks
+and never runs them, so compare a change with its base on one idle machine.
+
 ## Zone deletion live check
 
 Open a disposable board with at least two copper zones in KiCad and enable its

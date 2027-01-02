@@ -1251,6 +1251,21 @@ pub fn symbol_field_extent_with_notation(
     )
 }
 
+/// The saved `value` as KiCad draws it: trimmed in these fields as the sheet is
+/// loaded (`SCH_FIELD::SetText`), before any escape in it is read, and only of
+/// ASCII whitespace. A `Reference` is left as given, as KiCad draws the one in
+/// the symbol's instance record, which it does not trim.
+fn loaded_field_value<'a>(name: &str, value: &'a str) -> &'a str {
+    let trimmed = ["Value", "Footprint", "Datasheet", "Description"]
+        .iter()
+        .any(|field| field.eq_ignore_ascii_case(name));
+    if trimmed {
+        value.trim_matches(|c| matches!(c, ' ' | '\t'..='\r'))
+    } else {
+        value
+    }
+}
+
 /// Like [`symbol_field_extent`], applying optional multi-unit `notation` and
 /// the project's text pen and overbar offset ratio from `plot`.
 pub fn symbol_field_extent_with_plot(
@@ -1271,6 +1286,7 @@ pub fn symbol_field_extent_with_plot(
         .get(2)
         .and_then(SexpNode::as_str)
         .ok_or("invalid_field")?;
+    let value = loaded_field_value(name, value);
     let shows_name = flag(property, "show_name");
     if value.is_empty() && !shows_name {
         return Ok(None);
@@ -2572,6 +2588,31 @@ mod tests {
         .map(|e| e.text)
         .collect::<Vec<_>>();
         assert_eq!(texts, ["R1", "MPN: RC0603", "Note: "]);
+    }
+
+    /// Each saved text with the one KiCad 10.0.8 and 11.0.0-rc1 plot for it.
+    #[test]
+    fn a_padded_field_is_measured_as_the_text_kicad_draws() {
+        for (name, saved, drawn) in [
+            ("Value", "QQQ    ", "QQQ"),
+            ("Value", "    QQQ", "QQQ"),
+            ("Value", r"\tQQQ\r\n", "QQQ"),
+            ("value", "QQQ    ", "QQQ"),
+            ("Footprint", "QQQ    ", "QQQ"),
+            ("Datasheet", "QQQ    ", "QQQ"),
+            ("Description", "QQQ    ", "QQQ"),
+            ("Value", "  {space}QQQ  ", " QQQ"),
+            ("Value", "QQQ\u{a0}", "QQQ\u{a0}"),
+            ("Note", "    QQQ", "    QQQ"),
+        ] {
+            let field = format!(
+                "(property \"{name}\" \"{saved}\" (at 100 52 0) (effects (font (size 1.27 1.27))))"
+            );
+            let texts = field_extents(&field);
+            assert_eq!(texts.len(), 1, "{name} {saved:?}");
+            assert_eq!(texts[0].text, drawn, "{name} {saved:?}");
+        }
+        assert!(field_extents("(property \"Value\" \"    \" (at 100 52 0))").is_empty());
     }
 
     #[test]

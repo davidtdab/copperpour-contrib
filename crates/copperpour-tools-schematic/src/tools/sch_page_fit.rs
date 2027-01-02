@@ -22,7 +22,7 @@ use copperpour_sexp::{
         check_text_extent, directive_flag_with_pen, flag, free_note_bounds_with_pen,
         label_placement_with_plot, library_text_bounds_with_pen, pin_text_bounds,
         saved_field_bounds_with_plot, sheet_file_field_bounds, symbol_field_extent_with_plot,
-        unwrapped_text_box_bounds_with_plot,
+        symbol_field_is_hidden, unwrapped_text_box_bounds_with_plot,
     },
     transform_pin,
     writer::read_consistent,
@@ -771,15 +771,17 @@ fn measure_symbol(
         }
         let field = symbol_field_extent_with_plot(property, &instance, lib, None, text_plot)
             .and_then(|extent| {
-                let Some(extent) = extent else {
-                    return Ok(());
-                };
+                // KiCad draws the icon beside a visible Value even if it is blank.
                 if name == Some("Value")
+                    && !symbol_field_is_hidden(property)
                     && lib.is_some_and(|lib| lib.find_str("power") == Some("local"))
                 {
                     measured.record(Err("local_power_icon_not_measured"));
                 }
-                measure_text(property, extent, title, measured)
+                match extent {
+                    Some(extent) => measure_text(property, extent, title, measured),
+                    None => Ok(()),
+                }
             });
         measured.record(field);
     }

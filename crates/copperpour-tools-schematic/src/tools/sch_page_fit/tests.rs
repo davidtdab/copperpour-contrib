@@ -661,6 +661,65 @@ async fn sheet_name_can_cross_the_frame_without_the_sheet_box_crossing() {
     assert_complete(&sheet.report().await, 5, true);
 }
 
+/// KiCad 10.0.8 trims each of these before drawing it, so `kicad-cli sch export svg`
+/// plots their ink from x = 282.1700 to 285.8905, past the frame at 285.0022.
+#[tokio::test]
+async fn a_padded_value_is_checked_where_kicad_draws_it() {
+    let sheet = Sheet::new(COVERAGE).await;
+    for value in ["QQQ", "QQQ        ", "        QQQ"] {
+        let past_frame = json!({"reference": "R1", "value": value, "field_placements": {
+            "Value": {"x": 284.0, "y": 86.36, "rotation": 0}
+        }});
+        sheet.setup("edit_schematic_component", past_frame).await;
+        let source = fs::read_to_string(&sheet.path).unwrap();
+        assert!(source.contains(&format!("(property \"Value\" \"{value}\"")));
+        let body = sheet.report().await;
+        assert_eq!(body["fits"], false, "{value:?}: {body}");
+        let r1 = finding(&body, "753cc9cc-cacc-413e-9c16-caf495e860be");
+        near(&r1["frame_overflow_mm"]["right"], 0.8883);
+    }
+}
+
+/// KiCad 10.0.8 draws the `Reference` of an instance record as saved: its ink runs
+/// from x = 282.1052 to 285.8257, and would end inside the frame without the padding.
+#[tokio::test]
+async fn a_padded_reference_record_keeps_its_padding() {
+    let sheet = Sheet::new(COVERAGE).await;
+    let source = fs::read_to_string(&sheet.path)
+        .unwrap()
+        .replace("\"R1\"", "\"    QQQ\"")
+        .replacen("(at 103.632 88.9 90)", "(at 282 86.36 0)", 1);
+    fs::write(&sheet.path, source).unwrap();
+    let body = sheet.report().await;
+    let r1 = finding(&body, "753cc9cc-cacc-413e-9c16-caf495e860be");
+    near(&r1["frame_overflow_mm"]["right"], 0.8235);
+}
+
+/// KiCad 10.0.8 plots the icon beside `#PWR01`'s `Value` unless the field is hidden,
+/// with or without a text to draw.
+#[tokio::test]
+async fn a_blank_local_power_value_still_has_an_unmeasured_icon() {
+    let name =
+        "power_driver_priority_kicad10/after/ERC_same_name_local_global_power_port.kicad_sch";
+    let sheet = Sheet::new(name).await;
+    let saved = fs::read_to_string(&sheet.path).unwrap();
+    let icon = json!([{
+        "kind": "symbol",
+        "uuid": "1fc1cfd6-80d5-4eaf-9101-2601aa18535d",
+        "reason": "local_power_icon_not_measured"
+    }]);
+    for (value, unmeasured) in [
+        ("\"\"", &icon),
+        ("\"    \"", &icon),
+        ("\"    \" (hide yes)", &json!([])),
+    ] {
+        let source = saved.replacen("\"Value\" \"ZZZ_LOCAL\"", &format!("\"Value\" {value}"), 1);
+        assert_ne!(source, saved);
+        fs::write(&sheet.path, source).unwrap();
+        assert_eq!(&sheet.report().await["unmeasured"], unmeasured, "{value}");
+    }
+}
+
 #[tokio::test]
 async fn a_bus_entry_stroke_can_overflow_while_its_segment_fits() {
     let sheet = Sheet::new(COVERAGE).await;

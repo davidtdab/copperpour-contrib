@@ -1,0 +1,6 @@
+/target/
+/corpus/
+/artifacts/
+/coverage/
+# No release bump or Dependabot would update a second lock.
+/Cargo.lock

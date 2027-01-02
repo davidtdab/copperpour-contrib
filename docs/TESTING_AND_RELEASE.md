@@ -14,6 +14,7 @@ See [build requirements](../DEV.md#build-requirements) for Protobuf setup.
 | S-expression parsing and atomic writes | `crates/copperpour-sexp` tests |
 | Typed schematic model | `crates/copperpour-schematic-editor` tests |
 | IPC builders, transport, and client behavior | `crates/copperpour-ipc` tests |
+| Parsers of outside input | `fuzz` targets ([Fuzzing](#fuzzing)) |
 | Real KiCad behavior | ignored live tests and the real-KiCad job (`e2e-kicad.yml`) |
 | Viewer engine and browser service | `crates/copperpour-viewer` engine and HTTP/SSE tests, included in workspace checks |
 | Python plugin | `plugin/tests` and the plugin CI job |
@@ -36,6 +37,38 @@ shares one binary. Run one file's tests with, for example,
 
 Give a file its own target only when a workflow or script runs it by name, or when it
 changes its process's environment or working directory.
+
+## Fuzzing
+
+`fuzz/` holds [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) targets for
+the parsers that read files and messages from outside. It is a workspace of its own, so
+workspace commands and CI don't build it.
+
+| Target | Input | Seeds |
+|---|---|---|
+| `sexp` | any KiCad file | `*.kicad_sym` |
+| `specctra_dsn` | KiCad's native DSN of `specctra_stock_roundrect.kicad_pcb` | `*.dsn` |
+| `specctra_ses` | an autorouter's session for that board | `*.ses` |
+| `svg_import` | an SVG logo | `*.svg` |
+| `step_model` | a STEP model | `model*-3d/*.step` |
+| `mcp_request` | one line of the stdio transport | `fuzz/seeds/mcp_request/*.json` |
+
+Seeds without a folder are in `crates/copperpour-core/tests/fixtures`. Install the tool with
+`cargo install cargo-fuzz --locked`. Copy the seeds into the target's corpus, then run the
+target from the repository root:
+
+```bash
+mkdir -p fuzz/corpus/specctra_dsn
+cp crates/copperpour-core/tests/fixtures/*.dsn fuzz/corpus/specctra_dsn/
+cargo fuzz run --sanitizer none specctra_dsn -- -max_total_time=60
+```
+
+Without `--sanitizer none`, cargo-fuzz uses AddressSanitizer, which needs a nightly
+toolchain (`cargo +nightly fuzz run`). These parsers are safe Rust, so panics, hangs and
+memory growth show without it. Only a stack overflow then ends the run without saving its
+input. Any other input that fails is saved in `fuzz/artifacts/<target>/`; pass its path
+after the target's name to run it alone. Fix the bug with a unit test that holds the
+input.
 
 ## Evidence-Focused Regression Tests
 

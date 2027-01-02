@@ -850,6 +850,7 @@ A child sheet that KiCad 11 refuses is plotted from the project root and reporte
 #### `set_visual_baseline`
 Capture the current render of a sheet as its visual baseline under the project's `.copperpour/baselines/`, recording the source hash and renderer identity.
 If the exported SVG cannot be rasterized, return `plan_blocked` without replacing the baseline.
+A picture stored without its facts is `mutation_outcome_uncertain`; set the baseline again.
 A missing kicad-cli or a schematic it cannot load has a typed diagnostic.
 A child sheet that KiCad 11 refuses is plotted from the project root and reported as `plotted_from_root`.
 
@@ -2029,7 +2030,7 @@ Use explicit moves for justified score-neutral changes.
 ---
 
 ### `pcb_export` · 13 tools
-**Purpose:** Drawing-sheet fit, Gerber, PDF, SVG, PNG, 3D model, BOM, netlist, pick-and-place, DXF/GenCAD/IPC-2581/ODB++.
+**Purpose:** Drawing-sheet fit, Gerber, PDF, SVG, PNG, visual baselines, 3D model, BOM, netlist, pick-and-place, DXF/GenCAD/IPC-2581/ODB++.
 **Source:** [`crates/copperpour-tools-pcb/src/tools/pcb_export.rs`](crates/copperpour-tools-pcb/src/tools/pcb_export.rs)
 
 #### `check_board_page_fit`
@@ -2061,6 +2062,18 @@ A region wholly outside the box around the outline and the plotted items, a pict
 A `reference` several footprints share is `ambiguous_target`, listing each KIID: pass the one to draw as `kiid`, or get `stale_target` if it is no longer one of them.
 Zone fills are drawn as saved.
 Outline-font text is drawn with the fonts KiCad finds on the machine.
+
+#### `set_board_visual_baseline`
+Capture the current render of one `side` of the saved board as its visual baseline under the project's `.copperpour/baselines/`.
+Draws the whole board as `render_board_png` does, and records the layers, the region, the source hash and the renderer identity.
+Board, layer and kicad-cli refusals are those of `render_board_png`, and leave the stored baseline as it was; so does a folder that takes no file, `invalid_argument` on `board`.
+A picture stored without its facts is `mutation_outcome_uncertain`; set the baseline again.
+
+#### `compare_board_visual_baseline`
+Re-render the saved board with the layers, region and width of the side's baseline and report pixel drift as `compare_visual_baseline` does for a sheet, except that any changed pixel is `DRIFT`: on a poured board a moved part is under 2% of what is drawn.
+`outside_region` true means the board now reaches outside the baseline's region, where neither picture shows it, and is `DRIFT` whatever the pixels say.
+"No baseline stored" is an explicit result.
+A layer the board no longer has is `plan_blocked`, and stored data that cannot be used is `malformed_file`; setting the baseline again clears both.
 
 #### `export_3d`
 Export the PCB as a 3D model using kicad-cli, with explicit control over unspecified footprint models.

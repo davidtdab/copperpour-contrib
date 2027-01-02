@@ -532,16 +532,18 @@ pub(super) fn validate_dsn_syntax(source: &str, label: &str) -> Result<()> {
 
 /// The parser reads a `wire` only as a path, whereas KiCad 11 writes a copper zone as
 /// `(wire (polygon ...) (net ...) (type protect) (window ...))`. For syntax validation,
-/// name that polygon a path and blank the windows, keeping line breaks for the parser's
-/// line numbers. Last first: blanking a layer name that is not ASCII shortens the text.
+/// name that polygon a path and blank the windows, byte for byte so that every span keeps
+/// its place, and keeping line breaks for the parser's line numbers. A nested list comes
+/// before the one around it, so a window blanks whatever was renamed inside it.
 fn normalize_zone_wires(source: &str) -> String {
     let mut out = source.to_string();
-    for (start, end) in dsn_child_spans(source, "wire").into_iter().rev() {
+    for (start, end) in dsn_child_spans(source, "wire") {
         let child = &source[start..end];
         if child.starts_with("(polygon ") {
             out.replace_range(start..start + "(polygon ".len(), "(path    ");
         } else if child.starts_with("(window") {
-            out.replace_range(start..end, &child.replace(|c| c != '\n', " "));
+            let blank = |byte| if byte == b'\n' { '\n' } else { ' ' };
+            out.replace_range(start..end, &child.bytes().map(blank).collect::<String>());
         }
     }
     out

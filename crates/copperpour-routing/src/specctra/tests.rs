@@ -9371,3 +9371,17 @@ fn a_kicad_11_dsn_with_a_renamed_layer_passes_the_syntax_check() {
     assert_eq!(renamed.matches("(window (polygon Süd").count(), 2);
     native::validate_dsn_syntax(&renamed, "native DSN").unwrap();
 }
+
+/// KiCad writes no wire inside a window, so this one is added to its export.
+#[test]
+fn a_wire_inside_a_zone_window_is_blanked_with_it() {
+    // Too short to be a DSN. The nested window lay past the end of the blanked text.
+    assert!(native::validate_dsn_syntax("(wire(window éééé(wire(window))))", "short").is_err());
+    let nested = FILL_ONLY_NATIVE_11.replace("B.Cu", "Süd").replacen(
+        "(window (polygon",
+        "(window (wire (polygon Süd 0) (window Süd)) (polygon",
+        1,
+    );
+    assert!(nested.contains("(window (wire"));
+    native::validate_dsn_syntax(&nested, "native DSN").unwrap();
+}
